@@ -5,7 +5,10 @@ document.addEventListener("DOMContentLoaded",async()=>{
  if(error||!profile||!profile.is_active){await db.auth.signOut();location.href="admin.htm";return;}
  document.getElementById("adminEmail").textContent=profile.full_name||session.user.email;
  const isSuper=profile.role==="super_admin";
- document.getElementById("staffRoleInfo").textContent=isSuper?"You are signed in as Super Administrator. Create staff users in Supabase Auth, then assign roles using the documented secure SQL procedure.":"Your role is "+profile.role+". Staff account administration is restricted to the Super Administrator.";
+ document.getElementById("staffRoleInfo").textContent=isSuper
+    ?"You are signed in as Super Administrator. You can invite staff and manage their roles."
+    :"Your role is "+profile.role+". Staff account administration is restricted to the Super Administrator.";
+  if(!isSuper) document.querySelector('[data-panel="staff"]').classList.add("hidden");
  if(!isSuper)document.querySelector('[data-panel="staff"]').classList.add("hidden");
  document.getElementById("logoutBtn").onclick=async()=>{await db.auth.signOut();location.href="admin.htm";};
  document.querySelectorAll(".side-link").forEach(btn=>btn.onclick=()=>{document.querySelectorAll(".side-link").forEach(x=>x.classList.remove("active"));btn.classList.add("active");document.querySelectorAll(".admin-panel").forEach(x=>x.classList.add("hidden"));document.getElementById("panel-"+btn.dataset.panel).classList.remove("hidden");});
@@ -48,5 +51,60 @@ document.addEventListener("DOMContentLoaded",async()=>{
   e.preventDefault();const f=new FormData(e.currentTarget),{error}=await db.from("bursary_settings").upsert({id:1,title:f.get("title"),is_open:f.get("is_open")==="true",opens_at:f.get("opens_at")||null,closes_at:f.get("closes_at")||null,instructions:f.get("instructions"),updated_by:session.user.id,updated_at:new Date().toISOString()});
   const m=document.getElementById("settingsMessage");m.textContent=error?error.message:"Bursary settings saved.";m.className="form-message "+(error?"error":"success");
  };
- await Promise.all([loadStats(),loadApps(),loadSettings()]);
+
+  // Staff management: creation is handled by a protected Supabase Edge Function.
+  async function loadStaff(){
+    const body=document.getElementById("staffRows");
+    if(!body) return;
+    body.innerHTML='<tr><td colspan="5">Loading staff…</td></tr>';
+    const {data,error}=await db.from("staff_profiles")
+      .select("user_id,full_name,role,is_active,created_at").order("created_at",{ascending:true});
+    if(error){body.innerHTML=`<tr><td colspan="5">${esc(error.message)}</td></tr>`;return;}
+    body.innerHTML=(data||[]).map(s=>{
+      const options=["bursary_officer","editor","viewer"].map(r=>
+        `<option value="${r}" ${s.role===r?"selected":""}>${statusLabel(r)}</option>`).join("");
+      return `<tr><td>${esc(s.full_name)}</td><td>${esc(s.user_id)}</td>
+      <td>${s.role==="super_admin"?"Super Administrator":`<select data-role-id="${esc(s.user_id)}">${options}</select>`}</td>
+      <td>${s.is_active?"Active":"Inactive"}</td><td>${s.role==="super_admin"?"Protected account":
+      `<button class="btn btn-green" data-save-role="${esc(s.user_id)}" type="button">Save role</button>
+      <button class="btn btn-outline" data-toggle-staff="${esc(s.user_id)}" data-active="${s.is_active}" type="button">${s.is_active?"Deactivate":"Activate"}</button>`}</td></tr>`;
+    }).join("")||'<tr><td colspan="5">No staff profiles found.</td></tr>';
+    body.querySelectorAll("[data-save-role]").forEach(btn=>btn.onclick=async()=>{
+      const id=btn.dataset.saveRole;
+      const role=body.querySelector(`[data-role-id="${id}"]`)?.value;
+      const {error}=await db.from("staff_profiles").update({role}).eq("user_id",id);
+      const msg=document.getElementById("staffDirectoryMessage");
+      msg.textContent=error?error.message:"Staff role updated.";
+      msg.className="form-message "+(error?"error":"success");
+      if(!error) await loadStaff();
+    });
+    body.querySelectorAll("[data-toggle-staff]").forEach(btn=>btn.onclick=async()=>{
+      const id=btn.dataset.toggleStaff, active=btn.dataset.active!=="true";
+      if(!confirm(`${active?"Activate":"Deactivate"} this staff account?`)) return;
+      const {error}=await db.from("staff_profiles").update({is_active:active}).eq("user_id",id);
+      const msg=document.getElementById("staffDirectoryMessage");
+      msg.textContent=error?error.message:`Staff account ${active?"activated":"deactivated"}.`;
+      msg.className="form-message "+(error?"error":"success");
+      if(!error) await loadStaff();
+    });
+  }
+  const staffForm=document.getElementById("staffInviteForm");
+  if(staffForm) staffForm.onsubmit=async e=>{
+    e.preventDefault();
+    const msg=document.getElementById("staffInviteMessage");
+    const submit=staffForm.querySelector('button[type="submit"]');
+    submit.disabled=true;msg.textContent="Sending invitation…";
+    const fd=new FormData(staffForm);
+    const {data,error}=await db.functions.invoke("invite-staff",{body:{
+      email:String(fd.get("email")||"").trim(),full_name:String(fd.get("full_name")||"").trim(),
+      role:String(fd.get("role")||"")
+    }});
+    msg.textContent=error?(error.message||"Invitation failed."):(data?.message||"Invitation sent.");
+    msg.className="form-message "+(error?"error":"success");
+    submit.disabled=false;
+    if(!error){staffForm.reset();await loadStaff();}
+  };
+  document.getElementById("refreshStaff")?.addEventListener("click",loadStaff);
+
+ await Promise.all([loadStats(),loadApps(),loadSettings(),isSuper?loadStaff():Promise.resolve()]);
 });
