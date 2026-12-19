@@ -1,0 +1,49 @@
+document.addEventListener("DOMContentLoaded",()=>{
+ const nav=document.getElementById("mainNav"),toggle=document.getElementById("menuToggle");
+ toggle?.addEventListener("click",()=>nav.classList.toggle("open"));
+ nav?.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>nav.classList.remove("open")));
+ document.getElementById("year").textContent=new Date().getFullYear();
+ const db=window.runyenjesSupabase, form=document.getElementById("bursaryForm"), msg=document.getElementById("formMessage");
+ const say=(el,text,type="")=>{el.textContent=text;el.className="form-message "+type};
+ if(!db){say(msg,"The online application service is being configured. Please check the official notice for application arrangements.","error");return;}
+ async function loadWindow(){
+  const {data}=await db.from("bursary_settings").select("*").eq("id",1).maybeSingle();
+  const box=document.getElementById("bursaryWindow");
+  if(data){box.textContent=data.instructions|| (data.is_open?"Applications are currently open.":"Applications are currently closed.");
+   const now=new Date(),opens=data.opens_at?new Date(data.opens_at):null,closes=data.closes_at?new Date(data.closes_at):null;
+   const open= data.is_open && (!opens||now>=opens) && (!closes||now<=closes);
+   form.querySelector("button[type=submit]").disabled=!open;
+   if(!open)box.textContent=(data.instructions?data.instructions+" ":"")+(data.is_open?"The application period is not currently active.":"Applications are currently closed.");
+  }
+ }
+ loadWindow();
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();const button=form.querySelector("button");button.disabled=true;button.textContent="Submitting securely…";
+  try{
+   const f=new FormData(form), id=crypto.randomUUID(), ref="RUN-BUR-"+new Date().getFullYear()+"-"+id.slice(0,8).toUpperCase();
+   const docs=[...document.getElementById("documents").files];
+   if(!docs.length||docs.length>5)throw Error("Upload between 1 and 5 supporting documents.");
+   if(docs.some(x=>x.size>5*1024*1024))throw Error("Each document must be 5 MB or smaller.");
+   const allowed=["application/pdf","image/jpeg","image/png"];
+   if(docs.some(x=>!allowed.includes(x.type)))throw Error("Only PDF, JPG and PNG files are accepted.");
+   const uploads=[];
+   for(let i=0;i<docs.length;i++){
+    const file=docs[i],ext=file.name.split(".").pop().toLowerCase(),path=`${id}/${i+1}-${crypto.randomUUID()}.${ext}`;
+    const {error}=await db.storage.from(window.RUNYENJES_CONFIG.documentsBucket).upload(path,file,{contentType:file.type,upsert:false});
+    if(error)throw error;uploads.push({storage_path:path,file_name:file.name,mime_type:file.type,size_bytes:file.size});
+   }
+   const payload={id,reference_number:ref,full_name:f.get("full_name").trim(),identity_number:f.get("identity_number").trim(),phone:f.get("phone").trim(),email:f.get("email")||null,ward:f.get("ward"),village:f.get("village").trim(),institution:f.get("institution").trim(),education_level:f.get("education_level"),study_year:f.get("study_year").trim(),admission_number:f.get("admission_number").trim(),guardian_name:f.get("guardian_name").trim(),guardian_phone:f.get("guardian_phone").trim(),need_statement:f.get("need_statement").trim(),status:"submitted"};
+   const {error}=await db.from("bursary_applications").insert(payload);if(error)throw error;
+   const {error:docError}=await db.from("bursary_documents").insert(uploads.map(x=>({...x,application_id:id})));
+   if(docError)throw docError;
+   form.reset();say(msg,`Application received. Your reference number is ${ref}. Save it to track your application.`,"success");
+  }catch(err){say(msg,err.message||"We could not submit your application. Please try again.","error");}
+  finally{button.disabled=false;button.textContent="Submit bursary application →";loadWindow();}
+ });
+ document.getElementById("trackForm").addEventListener("submit",async e=>{
+  e.preventDefault();const f=new FormData(e.currentTarget),out=document.getElementById("trackResult");out.textContent="Checking…";
+  const {data,error}=await db.rpc("track_bursary_application",{p_reference:f.get("reference").trim(),p_phone:f.get("phone").trim()});
+  if(error||!data?.length){out.textContent="No matching application was found. Check the reference number and phone number.";return;}
+  out.textContent=`Status: ${data[0].status.replaceAll("_"," ")}. Submitted: ${new Date(data[0].created_at).toLocaleDateString()}.`;
+ });
+});
