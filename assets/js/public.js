@@ -1,4 +1,24 @@
 document.addEventListener("DOMContentLoaded",()=>{
+ // Lightweight, accessible scroll reveals; content loading and CMS queries remain unchanged.
+ const revealTargets=()=>document.querySelectorAll(
+  ".section-heading,.intro-grid,.education-copy,.education-visual,.bursary-info,.tracker,.news-grid article,.contact-band>div"
+ );
+ const setupReveal=()=>{
+  const targets=[...revealTargets()];
+  if(!targets.length||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  document.documentElement.classList.add("reveal-ready");
+  targets.forEach((el,i)=>{
+   el.setAttribute("data-reveal","");
+   if(el.classList.contains("feature-card"))el.style.setProperty("--reveal-delay",`${(i%3)*90}ms`);
+  });
+  if(!("IntersectionObserver" in window)){targets.forEach(el=>el.classList.add("is-visible"));return;}
+  const observer=new IntersectionObserver(entries=>{
+   entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("is-visible");observer.unobserve(entry.target);}});
+  },{threshold:.12,rootMargin:"0px 0px -35px 0px"});
+  targets.forEach(el=>observer.observe(el));
+ };
+ setupReveal();
+
  const nav=document.getElementById("mainNav"),toggle=document.getElementById("menuToggle");
  toggle?.addEventListener("click",()=>nav.classList.toggle("open"));
  nav?.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>nav.classList.remove("open")));
@@ -30,9 +50,9 @@ document.addEventListener("DOMContentLoaded",()=>{
    db.from("announcements").select("id,title,body,category,image_url,published_at,created_at").eq("published",true).order("published_at",{ascending:false,nullsFirst:false}).order("created_at",{ascending:false})
   ]);
   if(projectError)projectsBox.innerHTML='<p class="content-loading">Project updates are temporarily unavailable.</p>';
-  else projectsBox.innerHTML=(projects||[]).map((item,i)=>`<article class="feature-card">${item.image_url?`<img class="content-photo" src="${escHtml(item.image_url)}" alt="${escHtml(item.title)}" loading="lazy">`:`<div class="placeholder-art art-${["one","two","three"][i%3]}">${String(i+1).padStart(2,"0")}</div>`}<div class="card-body"><span class="tag">${escHtml(item.category||"DEVELOPMENT")} · ${escHtml((item.status||"ongoing").replaceAll("_"," ").toUpperCase())}</span><h3>${escHtml(item.title)}</h3><p>${escHtml(item.description||"")}</p>${item.location?`<small class="content-location">${escHtml(item.location)}</small>`:""}</div></article>`).join("")||'<p class="content-loading">Project updates will be published here.</p>';
+  else projectsBox.innerHTML=(projects||[]).map((item,i)=>`<article class="feature-card" data-reveal style="--reveal-delay:${(i%3)*90}ms">${item.image_url?`<img class="content-photo" src="${escHtml(item.image_url)}" alt="${escHtml(item.title)}" loading="lazy">`:`<div class="placeholder-art art-${["one","two","three"][i%3]}">${String(i+1).padStart(2,"0")}</div>`}<div class="card-body"><span class="tag">${escHtml(item.category||"DEVELOPMENT")} · ${escHtml((item.status||"ongoing").replaceAll("_"," ").toUpperCase())}</span><h3>${escHtml(item.title)}</h3><p>${escHtml(item.description||"")}</p>${item.location?`<small class="content-location">${escHtml(item.location)}</small>`:""}</div></article>`).join("")||'<p class="content-loading">Project updates will be published here.</p>';
   if(newsError)newsBox.innerHTML='<p class="content-loading">Announcements are temporarily unavailable.</p>';
-  else newsBox.innerHTML=(news||[]).map(item=>`<article>${item.image_url?`<img class="content-photo news-photo" src="${escHtml(item.image_url)}" alt="${escHtml(item.title)}" loading="lazy">`:""}<span class="tag">${escHtml(item.category||"ANNOUNCEMENT")}</span><h3>${escHtml(item.title)}</h3><p>${escHtml(item.body)}</p><small class="content-date">${item.published_at||item.created_at?new Date(item.published_at||item.created_at).toLocaleDateString():""}</small></article>`).join("")||'<p class="content-loading">News and announcements will be published here.</p>';
+  else newsBox.innerHTML=(news||[]).map((item,i)=>`<article data-reveal style="--reveal-delay:${(i%3)*90}ms">${item.image_url?`<img class="content-photo news-photo" src="${escHtml(item.image_url)}" alt="${escHtml(item.title)}" loading="lazy">`:""}<span class="tag">${escHtml(item.category||"ANNOUNCEMENT")}</span><h3>${escHtml(item.title)}</h3><p>${escHtml(item.body)}</p><small class="content-date">${item.published_at||item.created_at?new Date(item.published_at||item.created_at).toLocaleDateString():""}</small></article>`).join("")||'<p class="content-loading">News and announcements will be published here.</p>';
  }
  loadWebsiteContent();
  loadWindow();
