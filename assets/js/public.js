@@ -79,9 +79,17 @@ const db=window.runyenjesSupabase;, form=document.getElementById("bursaryForm"),
  if(db){
  loadWebsiteContent();
  loadWindow();
- }
- form.addEventListener("submit",async e=>{
-  e.preventDefault();const button=form.querySelector("button");button.disabled=true;button.textContent="Submitting securely…";
+ }form?.addEventListener("submit",async e=>{
+  e.preventDefault();
+
+  if(!db){
+   say(msg,"The online application service is temporarily unavailable. Please try again later.","error");
+   return;
+  }
+
+  const button=form.querySelector("button");
+  button.disabled=true;
+  button.textContent="Submitting securely…";
   try{
    const f=new FormData(form), id=crypto.randomUUID(), ref="RUN-BUR-"+new Date().getFullYear()+"-"+id.slice(0,8).toUpperCase();
    const docs=[...document.getElementById("documents").files];
