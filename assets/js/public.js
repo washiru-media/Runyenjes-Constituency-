@@ -184,4 +184,133 @@ document.addEventListener("DOMContentLoaded", () => {
         "Application dates are temporarily unavailable. Please check the official notice.";
     }
   }
- 
+   // Load published projects and announcements from Supabase.
+  async function loadWebsiteContent() {
+    if (!db) return;
+    if (!projectsBox && !newsBox) return;
+
+    const escapeHtml = (value) =>
+      String(value ?? "").replace(/[&<>"']/g, (character) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[character]
+      );
+
+    try {
+      const [projectResult, newsResult] = await Promise.all([
+        db
+          .from("projects")
+          .select(
+            "id, title, category, description, location, status, image_url, created_at"
+          )
+          .eq("published", true)
+          .order("created_at", { ascending: false }),
+
+        db
+          .from("announcements")
+          .select(
+            "id, title, body, category, image_url, published_at, created_at"
+          )
+          .eq("published", true)
+          .order("published_at", {
+            ascending: false,
+            nullsFirst: false,
+          })
+          .order("created_at", { ascending: false }),
+      ]);
+
+      const { data: projects, error: projectError } = projectResult;
+      const { data: news, error: newsError } = newsResult;
+
+      if (projectsBox) {
+        if (projectError) {
+          console.error("Projects query failed:", projectError);
+
+          projectsBox.innerHTML =
+            '<p class="content-loading">Project updates are temporarily unavailable.</p>';
+        } else {
+          projectsBox.innerHTML =
+            (projects || [])
+              .map(
+                (item, index) => `
+                  <article class="feature-card is-visible" data-reveal style="--reveal-delay:${(index % 3) * 90}ms">
+                    ${
+                      item.image_url
+                        ? `<img class="content-photo" src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title)}" loading="lazy">`
+                        : `<div class="placeholder-art art-${["one", "two", "three"][index % 3]}">${String(index + 1).padStart(2, "0")}</div>`
+                    }
+                    <div class="card-body">
+                      <span class="tag">${escapeHtml(item.category || "DEVELOPMENT")} · ${escapeHtml((item.status || "ongoing").replaceAll("_", " ").toUpperCase())}</span>
+                      <h3>${escapeHtml(item.title)}</h3>
+                      <p>${escapeHtml(item.description || "")}</p>
+                      ${
+                        item.location
+                          ? `<small class="content-location">${escapeHtml(item.location)}</small>`
+                          : ""
+                      }
+                    </div>
+                  </article>
+                `
+              )
+              .join("") ||
+            '<p class="content-loading">Project updates will be published here.</p>';
+        }
+      }
+
+      if (newsBox) {
+        if (newsError) {
+          console.error("Announcements query failed:", newsError);
+
+          newsBox.innerHTML =
+            '<p class="content-loading">Announcements are temporarily unavailable.</p>';
+        } else {
+          newsBox.innerHTML =
+            (news || [])
+              .map(
+                (item, index) => `
+                  <article class="is-visible" data-reveal style="--reveal-delay:${(index % 3) * 90}ms">
+                    ${
+                      item.image_url
+                        ? `<img class="content-photo news-photo" src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title)}" loading="lazy">`
+                        : ""
+                    }
+                    <span class="tag">${escapeHtml(item.category || "ANNOUNCEMENT")}</span>
+                    <h3>${escapeHtml(item.title)}</h3>
+                    <p>${escapeHtml(item.body || "")}</p>
+                    <small class="content-date">${
+                      item.published_at || item.created_at
+                        ? new Date(
+                            item.published_at || item.created_at
+                          ).toLocaleDateString()
+                        : ""
+                    }</small>
+                  </article>
+                `
+              )
+              .join("") ||
+            '<p class="content-loading">News and announcements will be published here.</p>';
+        }
+      }
+    } catch (error) {
+      console.error("Could not load public website content:", error);
+
+      if (projectsBox) {
+        projectsBox.innerHTML =
+          '<p class="content-loading">Project updates are temporarily unavailable.</p>';
+      }
+
+      if (newsBox) {
+        newsBox.innerHTML =
+          '<p class="content-loading">News and announcements are temporarily unavailable.</p>';
+      }
+    }
+  }
+
+  if (db) {
+    loadWebsiteContent();
+    loadWindow();
+  }
