@@ -21,6 +21,20 @@ document.addEventListener("DOMContentLoaded",()=>{
    if(!open)box.textContent=(data.instructions?data.instructions+" ":"")+(data.is_open?"The application period is not currently active.":"Applications are currently closed.");
   }
  }
+
+ async function loadWebsiteContent(){
+  const escHtml=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const projectsBox=document.getElementById("projectCards"),newsBox=document.getElementById("newsCards");
+  const [{data:projects,error:projectError},{data:news,error:newsError}]=await Promise.all([
+   db.from("projects").select("id,title,category,description,location,status,image_url,created_at").eq("published",true).order("created_at",{ascending:false}),
+   db.from("announcements").select("id,title,body,category,image_url,published_at,created_at").eq("published",true).order("published_at",{ascending:false,nullsFirst:false}).order("created_at",{ascending:false})
+  ]);
+  if(projectError)projectsBox.innerHTML='<p class="content-loading">Project updates are temporarily unavailable.</p>';
+  else projectsBox.innerHTML=(projects||[]).map((item,i)=>`<article class="feature-card">${item.image_url?`<img class="content-photo" src="${escHtml(item.image_url)}" alt="${escHtml(item.title)}" loading="lazy">`:`<div class="placeholder-art art-${["one","two","three"][i%3]}">${String(i+1).padStart(2,"0")}</div>`}<div class="card-body"><span class="tag">${escHtml(item.category||"DEVELOPMENT")} · ${escHtml((item.status||"ongoing").replaceAll("_"," ").toUpperCase())}</span><h3>${escHtml(item.title)}</h3><p>${escHtml(item.description||"")}</p>${item.location?`<small class="content-location">${escHtml(item.location)}</small>`:""}</div></article>`).join("")||'<p class="content-loading">Project updates will be published here.</p>';
+  if(newsError)newsBox.innerHTML='<p class="content-loading">Announcements are temporarily unavailable.</p>';
+  else newsBox.innerHTML=(news||[]).map(item=>`<article>${item.image_url?`<img class="content-photo news-photo" src="${escHtml(item.image_url)}" alt="${escHtml(item.title)}" loading="lazy">`:""}<span class="tag">${escHtml(item.category||"ANNOUNCEMENT")}</span><h3>${escHtml(item.title)}</h3><p>${escHtml(item.body)}</p><small class="content-date">${item.published_at||item.created_at?new Date(item.published_at||item.created_at).toLocaleDateString():""}</small></article>`).join("")||'<p class="content-loading">News and announcements will be published here.</p>';
+ }
+ loadWebsiteContent();
  loadWindow();
  form.addEventListener("submit",async e=>{
   e.preventDefault();const button=form.querySelector("button");button.disabled=true;button.textContent="Submitting securely…";

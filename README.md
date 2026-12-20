@@ -97,3 +97,14 @@ The current RC monogram is a temporary text mark, not an official emblem. Replac
 - Public visitors cannot query the full application table under the included RLS policies.
 - Application tracking returns only status and submission date, matching the supplied reference and phone.
 - Use a dedicated production Supabase project and test the complete workflow before publishing.
+
+
+## Website content management upgrade
+
+For the existing Supabase project, run `supabase/website_content_migration.sql` in the Supabase SQL Editor before deploying this upgrade. It adds announcement photo support, creates the public `website-media` image bucket, and restricts website content publishing and media uploads to active `editor` and `super_admin` staff roles.
+
+After deployment, sign in at `/admin.htm`, open **Website content**, and create/edit/publish project updates and news announcements. Each item can have a JPG, PNG or WebP photo (maximum 10 MB). Unpublished items remain hidden from the public website.
+
+Keep the existing `assets/js/config.js` in the GitHub repository when extracting the upgrade ZIP; it contains the project's Supabase URL and public anon key. The new code uses `website-media` as the default media bucket name, so no config change is required. Never add a Supabase service-role key to browser code.
+
+The public **Stay connected with Runyenjes** links open WhatsApp chat with +254745710428, the supplied Facebook page, and a new email addressed to mediake2023@gmail.com.

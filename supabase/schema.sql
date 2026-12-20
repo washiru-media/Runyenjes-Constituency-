@@ -66,7 +66,7 @@ create table if not exists public.announcements (
  published boolean not null default false, published_at timestamptz,
  created_at timestamptz not null default now()
 );
-create table if not exists public.audit_logs (
+alter table public.announcements add column if not exists image_url text;\n\ncreate table if not exists public.audit_logs (
  id bigint generated always as identity primary key,
  actor uuid references auth.users(id),
  action text not null,
@@ -85,6 +85,9 @@ as $$ select exists(select 1 from public.staff_profiles where user_id=auth.uid()
 create or replace function public.is_super_admin()
 returns boolean language sql stable security definer set search_path=public
 as $$ select exists(select 1 from public.staff_profiles where user_id=auth.uid() and role='super_admin' and is_active=true) $$;
+create or replace function public.can_manage_site_content()
+returns boolean language sql stable security definer set search_path=public
+as $$ select exists(select 1 from public.staff_profiles where user_id=auth.uid() and role in ('super_admin','editor') and is_active=true) $$;
 
 alter table public.staff_profiles enable row level security;
 alter table public.bursary_settings enable row level security;
@@ -109,9 +112,9 @@ create policy "staff read documents" on public.bursary_documents for select to a
 create policy "public attach documents" on public.bursary_documents for insert to anon,authenticated with check (
  exists(select 1 from public.bursary_applications a where a.id=application_id)
 );
-create policy "staff manage projects" on public.projects for all to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy "content editors manage projects" on public.projects for all to authenticated using (public.can_manage_site_content()) with check (public.can_manage_site_content());
 create policy "public read published projects" on public.projects for select to anon,authenticated using (published=true);
-create policy "staff manage announcements" on public.announcements for all to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy "content editors manage announcements" on public.announcements for all to authenticated using (public.can_manage_site_content()) with check (public.can_manage_site_content());
 create policy "public read published announcements" on public.announcements for select to anon,authenticated using (published=true);
 create policy "super admin read audit logs" on public.audit_logs for select to authenticated using (public.is_super_admin());
 
@@ -147,3 +150,18 @@ using (bucket_id='bursary-documents' and public.is_staff());
 -- insert into public.staff_profiles(user_id,full_name,role)
 -- select id,'Super Administrator','super_admin' from auth.users where email='YOUR_ADMIN_EMAIL';
 -- Replace the email with the exact account you created. Run once only.
+
+-- Public website photo storage. Public may view published media URLs; only active staff can manage uploads.
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('website-media','website-media',true,10485760,array['image/jpeg','image/png','image/webp'])
+on conflict(id) do update set public=true,file_size_limit=10485760,allowed_mime_types=array['image/jpeg','image/png','image/webp'];
+
+create policy "public read website media" on storage.objects for select to anon,authenticated
+using (bucket_id='website-media');
+create policy "staff upload website media" on storage.objects for insert to authenticated
+with check (bucket_id='website-media' and public.can_manage_site_content());
+create policy "staff update website media" on storage.objects for update to authenticated
+using (bucket_id='website-media' and public.can_manage_site_content())
+with check (bucket_id='website-media' and public.can_manage_site_content());
+create policy "staff delete website media" on storage.objects for delete to authenticated
+using (bucket_id='website-media' and public.can_manage_site_content());

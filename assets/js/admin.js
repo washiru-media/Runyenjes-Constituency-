@@ -5,11 +5,9 @@ document.addEventListener("DOMContentLoaded",async()=>{
  if(error||!profile||!profile.is_active){await db.auth.signOut();location.href="admin.htm";return;}
  document.getElementById("adminEmail").textContent=profile.full_name||session.user.email;
  const isSuper=profile.role==="super_admin";
- document.getElementById("staffRoleInfo").textContent=isSuper
-    ?"You are signed in as Super Administrator. You can invite staff and manage their roles."
-    :"Your role is "+profile.role+". Staff account administration is restricted to the Super Administrator.";
-  if(!isSuper) document.querySelector('[data-panel="staff"]').classList.add("hidden");
+ document.getElementById("staffRoleInfo").textContent=isSuper?"You are signed in as Super Administrator. Create staff users in Supabase Auth, then assign roles using the documented secure SQL procedure.":"Your role is "+profile.role+". Staff account administration is restricted to the Super Administrator.";
  if(!isSuper)document.querySelector('[data-panel="staff"]').classList.add("hidden");
+ if(!["super_admin","editor"].includes(profile.role))document.querySelector('[data-panel="content"]').classList.add("hidden");
  document.getElementById("logoutBtn").onclick=async()=>{await db.auth.signOut();location.href="admin.htm";};
  document.querySelectorAll(".side-link").forEach(btn=>btn.onclick=()=>{document.querySelectorAll(".side-link").forEach(x=>x.classList.remove("active"));btn.classList.add("active");document.querySelectorAll(".admin-panel").forEach(x=>x.classList.add("hidden"));document.getElementById("panel-"+btn.dataset.panel).classList.remove("hidden");});
  const statusLabel=s=>s.replaceAll("_"," ");
@@ -52,59 +50,58 @@ document.addEventListener("DOMContentLoaded",async()=>{
   const m=document.getElementById("settingsMessage");m.textContent=error?error.message:"Bursary settings saved.";m.className="form-message "+(error?"error":"success");
  };
 
-  // Staff management: creation is handled by a protected Supabase Edge Function.
-  async function loadStaff(){
-    const body=document.getElementById("staffRows");
-    if(!body) return;
-    body.innerHTML='<tr><td colspan="5">Loading staff…</td></tr>';
-    const {data,error}=await db.from("staff_profiles")
-      .select("user_id,full_name,role,is_active,created_at").order("created_at",{ascending:true});
-    if(error){body.innerHTML=`<tr><td colspan="5">${esc(error.message)}</td></tr>`;return;}
-    body.innerHTML=(data||[]).map(s=>{
-      const options=["bursary_officer","editor","viewer"].map(r=>
-        `<option value="${r}" ${s.role===r?"selected":""}>${statusLabel(r)}</option>`).join("");
-      return `<tr><td>${esc(s.full_name)}</td><td>${esc(s.user_id)}</td>
-      <td>${s.role==="super_admin"?"Super Administrator":`<select data-role-id="${esc(s.user_id)}">${options}</select>`}</td>
-      <td>${s.is_active?"Active":"Inactive"}</td><td>${s.role==="super_admin"?"Protected account":
-      `<button class="btn btn-green" data-save-role="${esc(s.user_id)}" type="button">Save role</button>
-      <button class="btn btn-outline" data-toggle-staff="${esc(s.user_id)}" data-active="${s.is_active}" type="button">${s.is_active?"Deactivate":"Activate"}</button>`}</td></tr>`;
-    }).join("")||'<tr><td colspan="5">No staff profiles found.</td></tr>';
-    body.querySelectorAll("[data-save-role]").forEach(btn=>btn.onclick=async()=>{
-      const id=btn.dataset.saveRole;
-      const role=body.querySelector(`[data-role-id="${id}"]`)?.value;
-      const {error}=await db.from("staff_profiles").update({role}).eq("user_id",id);
-      const msg=document.getElementById("staffDirectoryMessage");
-      msg.textContent=error?error.message:"Staff role updated.";
-      msg.className="form-message "+(error?"error":"success");
-      if(!error) await loadStaff();
-    });
-    body.querySelectorAll("[data-toggle-staff]").forEach(btn=>btn.onclick=async()=>{
-      const id=btn.dataset.toggleStaff, active=btn.dataset.active!=="true";
-      if(!confirm(`${active?"Activate":"Deactivate"} this staff account?`)) return;
-      const {error}=await db.from("staff_profiles").update({is_active:active}).eq("user_id",id);
-      const msg=document.getElementById("staffDirectoryMessage");
-      msg.textContent=error?error.message:`Staff account ${active?"activated":"deactivated"}.`;
-      msg.className="form-message "+(error?"error":"success");
-      if(!error) await loadStaff();
-    });
-  }
-  const staffForm=document.getElementById("staffInviteForm");
-  if(staffForm) staffForm.onsubmit=async e=>{
-    e.preventDefault();
-    const msg=document.getElementById("staffInviteMessage");
-    const submit=staffForm.querySelector('button[type="submit"]');
-    submit.disabled=true;msg.textContent="Sending invitation…";
-    const fd=new FormData(staffForm);
-    const {data,error}=await db.functions.invoke("invite-staff",{body:{
-      email:String(fd.get("email")||"").trim(),full_name:String(fd.get("full_name")||"").trim(),
-      role:String(fd.get("role")||"")
-    }});
-    msg.textContent=error?(error.message||"Invitation failed."):(data?.message||"Invitation sent.");
-    msg.className="form-message "+(error?"error":"success");
-    submit.disabled=false;
-    if(!error){staffForm.reset();await loadStaff();}
-  };
-  document.getElementById("refreshStaff")?.addEventListener("click",loadStaff);
-
- await Promise.all([loadStats(),loadApps(),loadSettings(),isSuper?loadStaff():Promise.resolve()]);
+ // Public website content management (projects, progress updates and announcements).
+ const mediaBucket=window.RUNYENJES_CONFIG.websiteMediaBucket||"website-media";
+ const projectForm=document.getElementById("projectContentForm");
+ const announcementForm=document.getElementById("announcementContentForm");
+ const contentMessage=(id,message,isError=false)=>{const el=document.getElementById(id);el.textContent=message;el.className="form-message "+(isError?"error":"success");};
+ const uploadWebsitePhoto=async(file,folder)=>{
+  if(!file)return null;
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Use a JPG, PNG or WebP image.");
+  if(file.size>10*1024*1024)throw Error("Each website photo must be 10 MB or smaller.");
+  const ext=file.name.split(".").pop().toLowerCase(),path=`${folder}/${crypto.randomUUID()}.${ext}`;
+  const {error}=await db.storage.from(mediaBucket).upload(path,file,{contentType:file.type,upsert:false});
+  if(error)throw error;
+  return db.storage.from(mediaBucket).getPublicUrl(path).data.publicUrl;
+ };
+ async function loadManagedContent(){
+  const [{data:projects,error:pe},{data:announcements,error:ae}]=await Promise.all([
+   db.from("projects").select("*").order("created_at",{ascending:false}),
+   db.from("announcements").select("*").order("created_at",{ascending:false})
+  ]);
+  const pbox=document.getElementById("adminProjectsList"),abox=document.getElementById("adminAnnouncementsList");
+  pbox.innerHTML=pe?`<p class="form-message error">${esc(pe.message)}</p>`:(projects||[]).map(x=>`<div class="managed-content-item">${x.image_url?`<img src="${esc(x.image_url)}" alt="">`:""}<div class="managed-content-copy"><b>${esc(x.title)}</b><small>${esc(x.category||"Project")} · ${esc(x.status)} · ${x.published?"Published":"Draft"}</small><p>${esc(x.description||"")}</p></div><div class="managed-actions"><button class="btn btn-outline dark-outline" data-edit-project="${x.id}">Edit</button><button class="btn btn-danger" data-delete-project="${x.id}">Delete</button></div></div>`).join("")||"<p>No projects added yet.</p>";
+  abox.innerHTML=ae?`<p class="form-message error">${esc(ae.message)}</p>`:(announcements||[]).map(x=>`<div class="managed-content-item">${x.image_url?`<img src="${esc(x.image_url)}" alt="">`:""}<div class="managed-content-copy"><b>${esc(x.title)}</b><small>${esc(x.category||"Announcement")} · ${x.published?"Published":"Draft"}</small><p>${esc(x.body||"")}</p></div><div class="managed-actions"><button class="btn btn-outline dark-outline" data-edit-announcement="${x.id}">Edit</button><button class="btn btn-danger" data-delete-announcement="${x.id}">Delete</button></div></div>`).join("")||"<p>No announcements added yet.</p>";
+  pbox.querySelectorAll("[data-edit-project]").forEach(b=>b.onclick=()=>editProject((projects||[]).find(x=>x.id===b.dataset.editProject)));
+  abox.querySelectorAll("[data-edit-announcement]").forEach(b=>b.onclick=()=>editAnnouncement((announcements||[]).find(x=>x.id===b.dataset.editAnnouncement)));
+  pbox.querySelectorAll("[data-delete-project]").forEach(b=>b.onclick=()=>deleteContent("projects",b.dataset.deleteProject,"project"));
+  abox.querySelectorAll("[data-delete-announcement]").forEach(b=>b.onclick=()=>deleteContent("announcements",b.dataset.deleteAnnouncement,"announcement"));
+ }
+ function editProject(x){if(!x)return;const f=projectForm;f.elements.namedItem("id").value=x.id;f.elements.namedItem("title").value=x.title||"";f.elements.namedItem("category").value=x.category||"";f.elements.namedItem("location").value=x.location||"";f.elements.namedItem("status").value=x.status||"planned";f.elements.namedItem("description").value=x.description||"";f.elements.namedItem("published").checked=!!x.published;document.getElementById("projectEditorTitle").textContent="Edit project update";document.getElementById("projectImagePreview").innerHTML=x.image_url?`<img src="${esc(x.image_url)}" alt="Current project photo"><small>Current photo (upload another to replace it)</small>`:"";f.scrollIntoView({behavior:"smooth",block:"center"});}
+ function editAnnouncement(x){if(!x)return;const f=announcementForm;f.elements.namedItem("id").value=x.id;f.elements.namedItem("title").value=x.title||"";f.elements.namedItem("category").value=x.category||"";f.elements.namedItem("body").value=x.body||"";f.elements.namedItem("published").checked=!!x.published;document.getElementById("announcementEditorTitle").textContent="Edit announcement";document.getElementById("announcementImagePreview").innerHTML=x.image_url?`<img src="${esc(x.image_url)}" alt="Current announcement photo"><small>Current photo (upload another to replace it)</small>`:"";f.scrollIntoView({behavior:"smooth",block:"center"});}
+ async function deleteContent(table,id,label){if(!confirm(`Delete this ${label}? This cannot be undone.`))return;const {error}=await db.from(table).delete().eq("id",id);if(error){alert(error.message);return;}await loadManagedContent();}
+ function resetContentForm(form,titleId,defaultTitle,previewId){form.reset();form.elements.namedItem("id").value="";document.getElementById(titleId).textContent=defaultTitle;document.getElementById(previewId).innerHTML="";}
+ document.getElementById("resetProjectForm").onclick=()=>resetContentForm(projectForm,"projectEditorTitle","Add a project update","projectImagePreview");
+ document.getElementById("resetAnnouncementForm").onclick=()=>resetContentForm(announcementForm,"announcementEditorTitle","Add an announcement","announcementImagePreview");
+ projectForm.onsubmit=async e=>{
+  e.preventDefault();const button=projectForm.querySelector('[type="submit"]');button.disabled=true;
+  try{const f=new FormData(projectForm),id=f.get("id")||null;let image_url=null;const file=f.get("photo");if(file?.size)image_url=await uploadWebsitePhoto(file,"projects");
+   const row={title:String(f.get("title")).trim(),category:String(f.get("category")||"").trim()||null,location:String(f.get("location")||"").trim()||null,status:f.get("status"),description:String(f.get("description")).trim(),published:f.get("published")==="on"};
+   if(image_url)row.image_url=image_url;
+   const result=id?await db.from("projects").update(row).eq("id",id):await db.from("projects").insert(row);
+   if(result.error)throw result.error;contentMessage("projectContentMessage","Project saved successfully.");resetContentForm(projectForm,"projectEditorTitle","Add a project update","projectImagePreview");await loadManagedContent();
+  }catch(err){contentMessage("projectContentMessage",err.message||"Could not save project.",true);}finally{button.disabled=false;}
+ };
+ announcementForm.onsubmit=async e=>{
+  e.preventDefault();const button=announcementForm.querySelector('[type="submit"]');button.disabled=true;
+  try{const f=new FormData(announcementForm),id=f.get("id")||null;let image_url=null;const file=f.get("photo");if(file?.size)image_url=await uploadWebsitePhoto(file,"announcements");
+   const published=f.get("published")==="on";
+   const row={title:String(f.get("title")).trim(),category:String(f.get("category")||"").trim()||null,body:String(f.get("body")).trim(),published,published_at:published?new Date().toISOString():null};
+   if(image_url)row.image_url=image_url;
+   const result=id?await db.from("announcements").update(row).eq("id",id):await db.from("announcements").insert(row);
+   if(result.error)throw result.error;contentMessage("announcementContentMessage","Announcement saved successfully.");resetContentForm(announcementForm,"announcementEditorTitle","Add an announcement","announcementImagePreview");await loadManagedContent();
+  }catch(err){contentMessage("announcementContentMessage",err.message||"Could not save announcement.",true);}finally{button.disabled=false;}
+ };
+ await loadManagedContent();
+ await Promise.all([loadStats(),loadApps(),loadSettings()]);
 });
