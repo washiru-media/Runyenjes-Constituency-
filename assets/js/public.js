@@ -79,7 +79,8 @@ const db=window.runyenjesSupabase;, form=document.getElementById("bursaryForm"),
  if(db){
  loadWebsiteContent();
  loadWindow();
- }form?.addEventListener("submit",async e=>{
+ }
+form?.addEventListener("submit",async e=>{
   e.preventDefault();
 
   if(!db){
