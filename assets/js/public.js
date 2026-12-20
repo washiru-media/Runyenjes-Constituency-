@@ -314,3 +314,202 @@ document.addEventListener("DOMContentLoaded", () => {
     loadWebsiteContent();
     loadWindow();
   }
+  // Bursary application submission.
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    if (!db) {
+      say(
+        msg,
+        "The online application service is temporarily unavailable. Please try again later.",
+        "error"
+      );
+      return;
+    }
+
+    const button = form.querySelector('button[type="submit"]');
+
+    if (!button) return;
+
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = "Submitting securely…";
+
+    try {
+      const formData = new FormData(form);
+      const documentsInput = document.getElementById("documents");
+      const documents = [...(documentsInput?.files || [])];
+
+      if (!documents.length || documents.length > 5) {
+        throw new Error("Upload between 1 and 5 supporting documents.");
+      }
+
+      if (documents.some((file) => file.size > 5 * 1024 * 1024)) {
+        throw new Error("Each document must be 5 MB or smaller.");
+      }
+
+      const allowedTypes = [
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+      ];
+
+      if (documents.some((file) => !allowedTypes.includes(file.type))) {
+        throw new Error("Only PDF, JPG and PNG files are accepted.");
+      }
+
+      if (!config?.documentsBucket) {
+        throw new Error("The document storage service is not configured.");
+      }
+
+      const id = crypto.randomUUID();
+      const reference =
+        "RUN-BUR-" +
+        new Date().getFullYear() +
+        "-" +
+        id.slice(0, 8).toUpperCase();
+
+      const uploads = [];
+
+      for (let index = 0; index < documents.length; index++) {
+        const file = documents[index];
+        const extension = file.name.split(".").pop().toLowerCase();
+
+        const path =
+          `${id}/${index + 1}-${crypto.randomUUID()}.${extension}`;
+
+        const { error } = await db.storage
+          .from(config.documentsBucket)
+          .upload(path, file, {
+            contentType: file.type,
+            upsert: false,
+          });
+
+        if (error) throw error;
+
+        uploads.push({
+          storage_path: path,
+          file_name: file.name,
+          mime_type: file.type,
+          size_bytes: file.size,
+        });
+      }
+
+      const payload = {
+        id,
+        reference_number: reference,
+        full_name: String(formData.get("full_name") || "").trim(),
+        identity_number: String(formData.get("identity_number") || "").trim(),
+        phone: String(formData.get("phone") || "").trim(),
+        email: formData.get("email") || null,
+        ward: formData.get("ward"),
+        village: String(formData.get("village") || "").trim(),
+        institution: String(formData.get("institution") || "").trim(),
+        education_level: formData.get("education_level"),
+        study_year: String(formData.get("study_year") || "").trim(),
+        admission_number: String(formData.get("admission_number") || "").trim(),
+        guardian_name: String(formData.get("guardian_name") || "").trim(),
+        guardian_phone: String(formData.get("guardian_phone") || "").trim(),
+        need_statement: String(formData.get("need_statement") || "").trim(),
+        status: "submitted",
+      };
+
+      const { error: applicationError } = await db
+        .from("bursary_applications")
+        .insert(payload);
+
+      if (applicationError) throw applicationError;
+
+      const { error: documentError } = await db
+        .from("bursary_documents")
+        .insert(
+          uploads.map((upload) => ({
+            ...upload,
+            application_id: id,
+          }))
+        );
+
+      if (documentError) {
+        console.error("Document record insertion failed:", documentError);
+        throw documentError;
+      }
+
+      form.reset();
+
+      say(
+        msg,
+        `Application received. Your reference number is ${reference}. Save it to track your application.`,
+        "success"
+      );
+    } catch (error) {
+      console.error("Bursary application submission failed:", error);
+
+      say(
+        msg,
+        error.message ||
+          "We could not submit your application. Please try again.",
+        "error"
+      );
+    } finally {
+      button.textContent = originalText;
+      await loadWindow();
+    }
+  });
+
+  // Bursary application tracking.
+  trackForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const output = document.getElementById("trackResult");
+
+    if (!output) return;
+
+    if (!db) {
+      output.textContent =
+        "The tracking service is temporarily unavailable. Please try again later.";
+      return;
+    }
+
+    const formData = new FormData(trackForm);
+    const reference = String(formData.get("reference") || "").trim();
+    const phone = String(formData.get("phone") || "").trim();
+
+    if (!reference || !phone) {
+      output.textContent = "Enter your reference number and phone number.";
+      return;
+    }
+
+    output.textContent = "Checking application status…";
+
+    try {
+      const { data, error } = await db.rpc(
+        "track_bursary_application",
+        {
+          p_reference: reference,
+          p_phone: phone,
+        }
+      );
+
+      if (error) throw error;
+
+      if (!data || !data.length) {
+        output.textContent =
+          "No matching application was found. Check the reference number and phone number.";
+        return;
+      }
+
+      output.textContent =
+        `Status: ${String(data[0].status || "Submitted").replaceAll("_", " ")}. ` +
+        `Submitted: ${
+          data[0].created_at
+            ? new Date(data[0].created_at).toLocaleDateString()
+            : "Date unavailable"
+        }.`;
+    } catch (error) {
+      console.error("Application tracking failed:", error);
+
+      output.textContent =
+        "We could not check the application status. Please try again.";
+    }
+  });
+});
