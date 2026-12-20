@@ -76,8 +76,10 @@ const db=window.runyenjesSupabase;, form=document.getElementById("bursaryForm"),
   if(newsError)newsBox.innerHTML='<p class="content-loading">Announcements are temporarily unavailable.</p>';
   else newsBox.innerHTML=(news||[]).map((item,i)=>`<article data-reveal style="--reveal-delay:${(i%3)*90}ms">${item.image_url?`<img class="content-photo news-photo" src="${escHtml(item.image_url)}" alt="${escHtml(item.title)}" loading="lazy">`:""}<span class="tag">${escHtml(item.category||"ANNOUNCEMENT")}</span><h3>${escHtml(item.title)}</h3><p>${escHtml(item.body)}</p><small class="content-date">${item.published_at||item.created_at?new Date(item.published_at||item.created_at).toLocaleDateString():""}</small></article>`).join("")||'<p class="content-loading">News and announcements will be published here.</p>';
  }
+ if(db){
  loadWebsiteContent();
  loadWindow();
+ }
  form.addEventListener("submit",async e=>{
   e.preventDefault();const button=form.querySelector("button");button.disabled=true;button.textContent="Submitting securely…";
   try{
