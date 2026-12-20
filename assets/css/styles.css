@@ -39,3 +39,57 @@ input,select,textarea,button{font-family:inherit}.hidden{display:none!important}
 @media(max-width:560px){.managed-content-item{align-items:flex-start;flex-wrap:wrap}.managed-content-item>img{width:76px;height:64px}.managed-actions{width:100%;padding-left:90px}.social-link{padding:13px}.content-photo{height:190px}}
 
 .social-icon svg{width:24px;height:24px;fill:currentColor}.social-icon.facebook-mark{font-family:Arial,sans-serif;font-size:34px;line-height:1;padding-top:7px}
+
+
+/* Official NG-CDF identity, responsive media cards and motion refinement */
+.brand-logo{display:block;width:54px;height:42px;object-fit:contain;flex:none}
+.footer-brand .brand-logo{width:58px;height:46px}
+.card-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.feature-card{height:100%;display:flex;flex-direction:column;transition:transform .35s ease,box-shadow .35s ease,border-color .35s ease}
+.feature-card:hover{transform:translateY(-7px);box-shadow:0 20px 42px rgba(0,0,0,.2);border-color:rgba(224,189,96,.55)}
+.feature-card .content-photo,.feature-card .placeholder-art{height:230px;min-height:230px;object-fit:cover;transition:transform .65s cubic-bezier(.2,.7,.2,1);overflow:hidden}
+.feature-card:hover .content-photo{transform:scale(1.045)}
+.feature-card .card-body{flex:1}
+.news-grid article{overflow:hidden;transition:transform .3s ease,box-shadow .3s ease}
+.news-grid article:hover{transform:translateY(-5px);box-shadow:0 18px 36px rgba(16,39,71,.1)}
+.news-photo{width:calc(100% + 54px);max-width:none;height:205px;object-fit:cover;margin:-27px -27px 20px;border-radius:0}
+.education{overflow:hidden}
+.education-visual{position:relative;min-height:430px;display:grid;grid-template-columns:1.35fr .8fr;grid-template-rows:1fr 130px;gap:15px;align-items:stretch}
+.education-photo{margin:0;position:relative;overflow:hidden;border-radius:13px;background:#dce4ed;box-shadow:0 18px 45px rgba(16,39,71,.13)}
+.education-photo img{width:100%;height:100%;min-height:0;object-fit:cover;display:block;transition:transform .7s ease}
+.education-photo:hover img{transform:scale(1.045)}
+.education-photo figcaption{position:absolute;left:0;right:0;bottom:0;padding:35px 18px 16px;color:#fff;font-size:13px;font-weight:700;background:linear-gradient(transparent,rgba(8,22,42,.78))}
+.education-photo-main{grid-row:1/3}
+.education-photo-small{grid-column:2;grid-row:1}
+.education-note{grid-column:2;grid-row:2;display:flex;align-items:center;gap:13px;padding:18px;background:var(--navy);color:#fff;border-radius:12px;box-shadow:0 15px 35px rgba(16,39,71,.14)}
+.education-note-number{font:800 40px Manrope;color:#e0bd60;line-height:1}
+.education-note b,.education-note small{display:block}
+.education-note b{font-size:13px;line-height:1.35}
+.education-note small{font-size:11px;color:#d0d9e5;line-height:1.5;margin-top:5px}
+.reveal-ready [data-reveal]{opacity:0;transform:translateY(22px);transition:opacity .65s ease,transform .65s cubic-bezier(.2,.7,.2,1)}
+.reveal-ready [data-reveal].is-visible{opacity:1;transform:translateY(0)}
+.reveal-ready .feature-card[data-reveal]{transition-delay:var(--reveal-delay,0ms),var(--reveal-delay,0ms),0ms}
+.hero-content{animation:hero-enter .85s cubic-bezier(.2,.7,.2,1) both}
+@keyframes hero-enter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:900px){
+ .card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .education-visual{min-height:380px}
+}
+@media(max-width:600px){
+ .brand-logo{width:45px;height:36px}
+ .card-grid{grid-template-columns:1fr}
+ .feature-card .content-photo,.feature-card .placeholder-art{height:215px;min-height:215px}
+ .education-visual{min-height:390px;grid-template-columns:1fr 1fr;grid-template-rows:1fr 112px;gap:10px}
+ .education-photo-main{grid-row:1/3}
+ .education-photo-small{grid-column:2;grid-row:1}
+ .education-note{grid-column:2;grid-row:2;padding:12px;gap:8px}
+ .education-note-number{font-size:30px}
+ .education-note b{font-size:11px}
+ .education-note small{font-size:10px}
+ .news-photo{width:calc(100% + 36px);margin:-18px -18px 17px}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+ .reveal-ready [data-reveal]{opacity:1;transform:none}
+}
