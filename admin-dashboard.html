@@ -6,5 +6,46 @@
 <div class="admin-card"><h3 id="projectEditorTitle">Add a project update</h3><form id="projectContentForm" class="settings-form"><input type="hidden" name="id"><label>Project title<input name="title" required maxlength="160"></label><label>Category<input name="category" placeholder="Infrastructure, Education, Health…"></label><label>Location<input name="location" placeholder="Ward / area"></label><label>Progress status<select name="status"><option value="planned">Planned</option><option value="ongoing">Ongoing</option><option value="completed">Completed</option></select></label><label class="full">Description<textarea name="description" rows="5" required maxlength="3000"></textarea></label><label>Project photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="check-row"><input name="published" type="checkbox"> Publish on website</label><div id="projectImagePreview" class="media-preview"></div><div class="content-form-actions"><button class="btn btn-green" type="submit">Save project</button><button class="btn btn-outline dark-outline" type="button" id="resetProjectForm">Clear</button></div><div id="projectContentMessage" class="form-message" role="status"></div></form></div>
 <div class="admin-card"><h3 id="announcementEditorTitle">Add an announcement</h3><form id="announcementContentForm" class="settings-form"><input type="hidden" name="id"><label>Announcement title<input name="title" required maxlength="160"></label><label>Category<input name="category" placeholder="Public notice, Education, Community…"></label><label class="full">Announcement content<textarea name="body" rows="5" required maxlength="5000"></textarea></label><label>Announcement photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="check-row"><input name="published" type="checkbox"> Publish on website</label><div id="announcementImagePreview" class="media-preview"></div><div class="content-form-actions"><button class="btn btn-green" type="submit">Save announcement</button><button class="btn btn-outline dark-outline" type="button" id="resetAnnouncementForm">Clear</button></div><div id="announcementContentMessage" class="form-message" role="status"></div></form></div></div>
 <div class="admin-card content-list-card"><h3>Manage projects</h3><div id="adminProjectsList" class="managed-content-list">Loading projects…</div></div><div class="admin-card content-list-card"><h3>Manage news & announcements</h3><div id="adminAnnouncementsList" class="managed-content-list">Loading announcements…</div></div></section>
-<section id="panel-staff" class="admin-panel hidden"><div class="section-kicker">ACCESS MANAGEMENT</div><h1>Staff <em>accounts</em></h1><div class="admin-card"><p>Create staff users through Supabase Authentication first, then assign their profile and role using the secure setup instructions in README.md. Do not expose service-role credentials in this website.</p><p id="staffRoleInfo" class="notice"></p><div id="staffList"></div></div></section>
-</main></div></body></html>
+
+<section id="panel-staff" class="admin-panel hidden">
+  <div class="section-kicker">ACCESS MANAGEMENT</div>
+  <h1>Staff <em>accounts</em></h1>
+
+  <div class="admin-card">
+    <h3>Invite a staff member</h3>
+    <p>Enter the staff member's details below. An invitation email will be sent to their address.</p>
+
+    <form id="inviteStaffForm" class="settings-form">
+      <label>
+        Full name
+        <input name="full_name" type="text" required maxlength="150" placeholder="Staff member's full name">
+      </label>
+
+      <label>
+        Email address
+        <input name="email" type="email" required placeholder="staff@example.com">
+      </label>
+
+      <label>
+        Assign role
+        <select name="role" required>
+          <option value="">Select staff role</option>
+          <option value="bursary_officer">Bursary Officer</option>
+          <option value="editor">Website Editor</option>
+          <option value="viewer">Viewer</option>
+        </select>
+      </label>
+
+      <button type="submit" class="btn btn-green" id="inviteStaffButton">
+        Send Staff Invitation
+      </button>
+
+      <div id="inviteStaffMessage" class="form-message"></div>
+    </form>
+
+    <hr>
+    <p id="staffRoleInfo" class="notice"></p>
+    <div id="staffList"></div>
+  </div>
+</section>
+>
