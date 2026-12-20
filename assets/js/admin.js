@@ -5,11 +5,82 @@ document.addEventListener("DOMContentLoaded",async()=>{
  if(error||!profile||!profile.is_active){await db.auth.signOut();location.href="admin.htm";return;}
  document.getElementById("adminEmail").textContent=profile.full_name||session.user.email;
  const isSuper=profile.role==="super_admin";
- document.getElementById("staffRoleInfo").textContent=isSuper?"You are signed in as Super Administrator. Create staff users in Supabase Auth, then assign roles using the documented secure SQL procedure.":"Your role is "+profile.role+". Staff account administration is restricted to the Super Administrator.";
- if(!isSuper)document.querySelector('[data-panel="staff"]').classList.add("hidden");
- if(!["super_admin","editor"].includes(profile.role))document.querySelector('[data-panel="content"]').classList.add("hidden");
+ const staffInfo=document.getElementById("staffRoleInfo");
+ if(staffInfo)staffInfo.textContent=isSuper
+  ?"You are signed in as Super Administrator. You can invite staff members and manage their access here."
+  :"Your role is "+profile.role+". Staff account administration is restricted to the Super Administrator.";
+ const staffNav=document.querySelector('[data-panel="staff"]');
+ const contentNav=document.querySelector('[data-panel="content"]');
+ if(!isSuper&&staffNav)staffNav.classList.add("hidden");
+ if(!["super_admin","editor"].includes(profile.role)&&contentNav)contentNav.classList.add("hidden");
+
+ // Staff management uses the exact fields written by the existing invite-staff Edge Function.
+ async function loadStaff(){
+  const box=document.getElementById("staffList");
+  if(!box||!isSuper)return;
+  box.innerHTML='<p>Loading staff accounts…</p>';
+  const {data:staff,error}=await db.from("staff_profiles")
+   .select("user_id,full_name,role,is_active")
+   .order("full_name",{ascending:true});
+  if(error){
+   box.innerHTML=`<p class="form-message error">Could not load staff accounts: ${esc(error.message)}</p>`;
+   return;
+  }
+  const rows=staff||[];
+  if(!rows.length){box.innerHTML='<p>No staff profiles were found.</p>';return;}
+  box.innerHTML=`<div class="table-wrap"><table><thead><tr><th>Staff member</th><th>Role</th><th>Access status</th></tr></thead><tbody>${
+   rows.map(s=>`<tr><td>${esc(s.full_name||"Unnamed staff member")}</td><td>${esc(statusLabel(s.role||""))}</td><td>${s.is_active?'<span class="application-status">Active</span>':'<span>Inactive</span>'}</td></tr>`).join("")
+  }</tbody></table></div>`;
+ }
+
+ const inviteForm=document.getElementById("inviteStaffForm");
+ if(inviteForm&&isSuper){
+  inviteForm.onsubmit=async e=>{
+   e.preventDefault();
+   const button=document.getElementById("inviteStaffButton");
+   const message=document.getElementById("inviteStaffMessage");
+   const formData=new FormData(inviteForm);
+   const payload={
+    full_name:String(formData.get("full_name")||"").trim(),
+    email:String(formData.get("email")||"").trim(),
+    role:String(formData.get("role")||"").trim()
+   };
+   if(!payload.full_name||!payload.email||!payload.role){
+    message.textContent="Enter the full name, email address and staff role.";
+    message.className="form-message error";
+    return;
+   }
+   button.disabled=true;
+   button.textContent="Sending invitation…";
+   message.textContent="";
+   try{
+    const {data,error}=await db.functions.invoke("invite-staff",{body:payload});
+    if(error)throw error;
+    if(!data||data.success!==true)throw new Error(data?.error||data?.message||"The invitation could not be completed.");
+    message.textContent=data.message||"Staff invitation sent successfully.";
+    message.className="form-message success";
+    inviteForm.reset();
+    await loadStaff();
+   }catch(err){
+    message.textContent=err?.message||"Could not send the staff invitation.";
+    message.className="form-message error";
+   }finally{
+    button.disabled=false;
+    button.textContent="Send Staff Invitation";
+   }
+  };
+ }
+
  document.getElementById("logoutBtn").onclick=async()=>{await db.auth.signOut();location.href="admin.htm";};
- document.querySelectorAll(".side-link").forEach(btn=>btn.onclick=()=>{document.querySelectorAll(".side-link").forEach(x=>x.classList.remove("active"));btn.classList.add("active");document.querySelectorAll(".admin-panel").forEach(x=>x.classList.add("hidden"));document.getElementById("panel-"+btn.dataset.panel).classList.remove("hidden");});
+ document.querySelectorAll(".side-link").forEach(btn=>btn.addEventListener("click",()=>{
+  const panel=document.getElementById("panel-"+btn.dataset.panel);
+  if(!panel||btn.classList.contains("hidden"))return;
+  document.querySelectorAll(".side-link").forEach(x=>x.classList.remove("active"));
+  btn.classList.add("active");
+  document.querySelectorAll(".admin-panel").forEach(x=>x.classList.add("hidden"));
+  panel.classList.remove("hidden");
+  if(btn.dataset.panel==="staff"&&isSuper)loadStaff();
+ }));
  const statusLabel=s=>s.replaceAll("_"," ");
  async function loadStats(){
   const {data}=await db.from("bursary_applications").select("status");
@@ -104,4 +175,5 @@ document.addEventListener("DOMContentLoaded",async()=>{
  };
  await loadManagedContent();
  await Promise.all([loadStats(),loadApps(),loadSettings()]);
+ if(isSuper)await loadStaff();
 });
