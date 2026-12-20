@@ -9,6 +9,59 @@ document.addEventListener("DOMContentLoaded",async()=>{
  if(!isSuper)document.querySelector('[data-panel="staff"]').classList.add("hidden");
  if(!["super_admin","editor"].includes(profile.role))document.querySelector('[data-panel="content"]').classList.add("hidden");
  document.getElementById("logoutBtn").onclick=async()=>{await db.auth.signOut();location.href="admin.htm";};
+ 
+ // Super Admin staff invitation
+ const inviteForm = document.getElementById("inviteStaffForm");
+
+ if (inviteForm && isSuper) {
+   inviteForm.addEventListener("submit", async (e) => {
+     e.preventDefault();
+
+     const button = document.getElementById("inviteStaffButton");
+     const message = document.getElementById("inviteStaffMessage");
+     const formData = new FormData(inviteForm);
+
+     button.disabled = true;
+     button.textContent = "Sending invitation...";
+     message.textContent = "";
+
+     try {
+       const { data, error } = await db.functions.invoke("invite-staff", {
+         body: {
+           full_name: String(formData.get("full_name")).trim(),
+           email: String(formData.get("email")).trim(),
+           role: String(formData.get("role"))
+         }
+       });
+
+       if (error) {
+         let details = error.message;
+
+         try {
+           const response = await error.context.json();
+           details = response.error || response.message || details;
+         } catch (_) {}
+
+         throw new Error(details);
+       }
+
+       if (!data || !data.success) {
+         throw new Error(data?.error || "Invitation could not be sent.");
+       }
+
+       message.textContent = data.message || "Staff invitation sent successfully.";
+       message.className = "form-message success";
+       inviteForm.reset();
+
+     } catch (err) {
+       message.textContent = err.message || "Invitation failed.";
+       message.className = "form-message error";
+     } finally {
+       button.disabled = false;
+       button.textContent = "Send Staff Invitation";
+     }
+   });
+ }
  document.querySelectorAll(".side-link").forEach(btn=>btn.onclick=()=>{document.querySelectorAll(".side-link").forEach(x=>x.classList.remove("active"));btn.classList.add("active");document.querySelectorAll(".admin-panel").forEach(x=>x.classList.add("hidden"));document.getElementById("panel-"+btn.dataset.panel).classList.remove("hidden");});
  const statusLabel=s=>s.replaceAll("_"," ");
  async function loadStats(){
