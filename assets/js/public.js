@@ -37,7 +37,7 @@ if(
  );
 }
 
-const db=window.runyenjesSupabase;, form=document.getElementById("bursaryForm"), msg=document.getElementById("formMessage");
+const db=window.runyenjesSupabase;, form=document.getElementById("bursaryForm"); msg=document.getElementById("formMessage");
  const applicationPanel=document.getElementById("applicationPanel");
  const openApplication=()=>{applicationPanel?.classList.remove("hidden");applicationPanel?.setAttribute("aria-hidden","false");document.getElementById("openBursaryForm")?.setAttribute("aria-expanded","true");applicationPanel?.scrollIntoView({behavior:"smooth",block:"start"});};
  const closeApplication=()=>{applicationPanel?.classList.add("hidden");applicationPanel?.setAttribute("aria-hidden","true");document.getElementById("openBursaryForm")?.setAttribute("aria-expanded","false");document.getElementById("openBursaryForm")?.focus();};
