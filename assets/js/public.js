@@ -4,6 +4,11 @@ document.addEventListener("DOMContentLoaded",()=>{
  nav?.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>nav.classList.remove("open")));
  document.getElementById("year").textContent=new Date().getFullYear();
  const db=window.runyenjesSupabase, form=document.getElementById("bursaryForm"), msg=document.getElementById("formMessage");
+ const applicationPanel=document.getElementById("applicationPanel");
+ const openApplication=()=>{applicationPanel?.classList.remove("hidden");applicationPanel?.setAttribute("aria-hidden","false");document.getElementById("openBursaryForm")?.setAttribute("aria-expanded","true");applicationPanel?.scrollIntoView({behavior:"smooth",block:"start"});};
+ const closeApplication=()=>{applicationPanel?.classList.add("hidden");applicationPanel?.setAttribute("aria-hidden","true");document.getElementById("openBursaryForm")?.setAttribute("aria-expanded","false");document.getElementById("openBursaryForm")?.focus();};
+ document.getElementById("openBursaryForm")?.addEventListener("click",openApplication);
+ document.getElementById("closeBursaryForm")?.addEventListener("click",closeApplication);
  const say=(el,text,type="")=>{el.textContent=text;el.className="form-message "+type};
  if(!db){say(msg,"The online application service is being configured. Please check the official notice for application arrangements.","error");return;}
  async function loadWindow(){
